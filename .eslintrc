@@ -255,5 +255,13 @@
     ],
     "use-isnan": "error",
     "valid-typeof": "off"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["*.test.ts", "*.spec.ts", "jest.*setup.js"],
+      "env": {
+        "jest": true
+      }
+    }
+  ]
 }
