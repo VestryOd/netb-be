@@ -1,5 +1,5 @@
 # use lightweight image with Node.js
-FROM node:24-bookworm-slim
+FROM node:18-alpine
 
 # set up work dir inside the container
 WORKDIR /app
