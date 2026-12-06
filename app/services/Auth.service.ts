@@ -17,8 +17,14 @@ import {
 } from "@/config";
 import { RolesEnum } from "@/common/enums";
 import { RoleService } from "./Role.service";
+import { createHash, randomUUID } from "node:crypto";
+import { SessionModel } from "@/db/models/session.model";
 
-export type AuthPayload = Pick<IUser, "user_name" | "user_email" | "id">;
+const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+
+export type AuthPayload = Pick<IUser, "user_name" | "user_email" | "id"> & {
+  sid?: string;
+};
 export type AuthResult = {
   accessToken: AuthToken;
   refreshToken: AuthToken;
@@ -57,6 +63,7 @@ export class AuthService {
   ) {
     return jwt.sign({ ...user }, secret, {
       expiresIn: lifeTime,
+      jwtid: randomUUID(),
     });
   }
 
@@ -81,9 +88,10 @@ export class AuthService {
     user_name,
     user_email,
     id,
+    sid,
   }: AuthPayload): AuthToken {
     const token = this.generateToken(
-      { user_name, user_email, id },
+      { user_name, user_email, id, sid },
       refreshSecret,
       refreshLifetime
     );
@@ -107,10 +115,19 @@ export class AuthService {
 
     const { user_name, id } = candidate;
     const accessToken = this.generateAccessToken({ user_name, user_email, id });
+    const sid = randomUUID();
     const refreshToken = this.generateRefreshToken({
       user_name,
       user_email,
       id,
+      sid,
+    });
+
+    await SessionModel.create({
+      _id: sid,
+      userId: id,
+      tokenHash: sha(refreshToken.token),
+      expiresAt: new Date(refreshToken.exp),
     });
 
     return {
@@ -147,30 +164,49 @@ export class AuthService {
     const authHeaderData = headerAuthorization.split(" ");
     const isAuthorized =
       authHeaderData[0] === "Bearer" &&
-      jwt.verify(authHeaderData[1], accessSecret);
+      AuthService.verify(authHeaderData[1], accessSecret);
 
     if (!isAuthorized) throw UNAUTHORIZED();
   }
 
-  public static async validateRefreshToken(
-    user_email: string,
-    refreshToken: string | undefined
-  ): Promise<AuthToken> {
-    if (!refreshToken) throw PERMISSION_DENIED;
+  private static verify(token: string, secret: string) {
+    try {
+      return jwt.verify(token, secret) as AuthPayload;
+    } catch (e) {
+      const expired = e.name === "TokenExpiredError";
+      throw Object.assign(UNAUTHORIZED(), {
+        code: expired ? "token_expired" : "invalid_token",
+      });
+    }
+  }
 
-    const { id, user_name } = await UserService.prototype.getByEmail(
-      user_email
+  public static async refresh(oldToken?: string) {
+    const p = AuthService.verify(oldToken, refreshSecret);
+    const refreshToken = this.generateRefreshToken(p);
+    const old = sha(oldToken);
+    const rotated = await SessionModel.findOneAndUpdate(
+      { _id: p.sid, tokenHash: old },
+      {
+        tokenHash: sha(refreshToken.token),
+        prevTokenHash: old,
+        rotatedAt: new Date(),
+      }
     );
 
-    if (!id) throw USER_NOT_EXIST(user_email);
+    const accessToken = this.generateAccessToken(p);
+    if (rotated) return { accessToken, refreshToken };
 
-    const isValidated = jwt.verify(refreshToken, refreshSecret);
-    if (!isValidated) throw PERMISSION_DENIED;
-
-    return this.generateAccessToken({
-      user_name,
-      id,
-      user_email,
+    const recent = await SessionModel.exists({
+      _id: p.sid,
+      prevTokenHash: old,
+      rotatedAt: { $gt: new Date(Date.now() - 10000) },
     });
+
+    if (!recent) {
+      await SessionModel.deleteOne({ _id: p.sid });
+      throw UNAUTHORIZED();
+    }
+
+    return { accessToken, refreshToken: null };
   }
 }

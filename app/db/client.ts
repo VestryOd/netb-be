@@ -1,6 +1,7 @@
 import { connection, disconnect, connect, set } from "mongoose";
 import { loggerHelper } from "@/common/helpers";
 import { mode, mongoConnect, mongoDbName } from "@/config";
+import { SessionModel } from "@/db/models/session.model";
 
 export const closeConnection = () => disconnect();
 
@@ -10,6 +11,7 @@ export const connectToDB = (cb: () => any) => {
       dbName: mongoDbName,
       autoIndex: mode === "development",
     })
+      .then(() => SessionModel.syncIndexes())
       .then(() => console.log("connected!"))
       .catch((err) => console.log("connection problem", err));
 

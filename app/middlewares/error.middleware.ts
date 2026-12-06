@@ -22,7 +22,7 @@ export const errorHandlerMiddleware = (
         details: err.error.details[0].context?.error,
       });
   }
-  errorLogger(err, req, res, next);
+  errorLogger(err, req, res, () => undefined);
   // @ts-ignore
   const { status = 500 } = err;
   err ? res.status(status).json(err) : next();

@@ -71,7 +71,7 @@ export const jwtSecret = envVars.JWT_SECRET_KEY;
 export const basicUrl = envVars.URL;
 export const accessSecret = envVars.ACCESS_TOKEN_SECRET;
 export const refreshSecret = envVars.REFRESH_TOKEN_SECRET;
-export const accessLifetime = envVars.REFRESH_TOKEN_LIFETIME;
+export const accessLifetime = envVars.ACCESS_TOKEN_LIFETIME;
 export const refreshLifetime = envVars.REFRESH_TOKEN_LIFETIME;
 
 export const mode = envVars.NODE_ENV;

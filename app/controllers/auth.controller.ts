@@ -36,14 +36,18 @@ export const refreshToken = async (
   res: Response,
   next: NextFunction
 ) => {
-  const refreshToken = req.cookies.refreshToken;
-  const { user_email } = jwt_decode<Partial<IUser>>(refreshToken);
-
   try {
-    const accessToken = await AuthService.validateRefreshToken(
-      user_email,
-      refreshToken
+    const { accessToken, refreshToken } = await AuthService.refresh(
+      req.cookies.refreshToken
     );
+    if (refreshToken) {
+      res.cookie("refreshToken", refreshToken.token, {
+        httpOnly: true,
+        secure: true,
+        sameSite: "strict",
+        expires: new Date(refreshToken.exp),
+      });
+    }
     res.status(StatusCodes.OK).json(accessToken);
   } catch (err) {
     catchErrorHandler(err, next);
